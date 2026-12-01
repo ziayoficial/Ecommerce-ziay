@@ -44,6 +44,12 @@ export default defineConfig({
       // When Playwright boots the standalone server, inherit the local env so
       // DATABASE_URL / NEXTAUTH_SECRET resolve (in CI they come from the
       // workflow env).
+      // E2E-PARITY-001 — mirror the CI e2e-job env (ci.yml) so local runs
+      // exercise the same webhook contracts: with WA_VERIFY_TOKEN set,
+      // GET /api/webhooks/whatsapp returns 403/200 instead of the
+      // production fail-closed 500 (token not configured).
+      WA_VERIFY_TOKEN: 'dev-wa-verify-token-change-me',
+      META_VERIFY_TOKEN: 'dev-meta-verify-token-change-me',
     },
   },
 })

@@ -4,7 +4,11 @@ All notable changes to ZIAY are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.4] - 2026-12-01 — "Security Closure"
+
+Security release cerrada con el loop audit → fix → re-auditoría (AUDIT-CYCLE-4): 11 hallazgos verificados con evidencia archivo:línea, 10 fixeados 1:1 con tests, 1 Info (I1) abierta por diseño (decisión de authz — ver agent-ctx/AUDIT-CYCLE-4). **Critical = 0 — gate de release sostenido.** Incluye además vision pipeline anti-injection (PR #12) y ANTIFRAUD-VERIFY-001 (PRs #4/#5/#6).
+
+**Cifras:** 1169 unit tests (72 archivos; was 1098/52) · 0 TSC errors · 0 lint errors (74 warnings) · 126 API routes · 81 Prisma models · E2E 68/70 consistentes (2 fallos ambientales por disco local; pasan en CI) · Next.js 16.2.10.
 
 ### Security — AUDIT-CYCLE-4 (auditoría → fix → re-auditoría)
 - **H1 · POST /api/trafficker ownership checks**: 5 de 6 acciones eran ejecutables por cualquier usuario autenticado de cualquier rol. `confirm_sale`/`fail_sale` (acreditan wallet) ahora son admin/finance-only; `register` solo self-signup (email propio) o admin/finance (cierra identity squatting); `create_campaign`/`register_sale` requieren self (email match) o admin/finance. 15 tests nuevos (tests/unit/trafficker-route-authorization.test.ts).
@@ -27,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - agent-ctx/AUDIT-CYCLE-4-full-stack-security-auditor.md (11 hallazgos: 3 High, 3 Medium, 4 Low, 1 Info; 4 refutados en verificación).
 - 37 tests nuevos (1169 pasando; suite completa verde).
 - Lecciones L67 en upload/ + public/presentaciones/LECCIONES-APRENDIDAS.md.
+
+### Fixed — E2E parity local↔CI (RELEASE-V044)
+- `playwright.config.ts`: el `webServer` del standalone ahora inyecta `WA_VERIFY_TOKEN` y `META_VERIFY_TOKEN` (mismos valores del job e2e de CI), de modo que los 2 tests del handshake de WhatsApp ejercen el contrato real (403 token incorrecto / 200 token correcto) también en local — antes recibían el fail-closed 500 de producción sin token configurado y fallaban. Sin cambios de comportamiento en la app.
 
 ### Security (previo)
 - **Vision pipeline anti-injection** (PR #12): `src/lib/vision/pipeline.ts` now wraps system prompts with `ANTI_INJECTION_PREFIX` and user text with `wrapUserInput()` in both `identifyImage()` and `enrichProductImage()`, closing the last known prompt injection gap in the agent layer. All LLM call sites now follow the same pattern: `/api/agents/[agentName]`, `/api/ai-reply`, `/api/orchestrate`, `memory-curator.service`, and `vision/pipeline`.

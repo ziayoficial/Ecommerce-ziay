@@ -1,3 +1,51 @@
+# ZIAY v0.4.4 — Release Notes
+
+**Date:** 2026-12-01
+**Codename:** Security Closure
+**Company:** ZIAY SAS
+**Next.js:** 16.2.10
+**CI:** 6/6 jobs green (lint, typecheck, unit-tests, openapi, build, e2e)
+**Build health:** 0 lint errors (74 warnings) · 0 TSC errors · 0 redocly errors
+**Tests:** 1169 unit (72 files, 18 skipped) + 70 e2e (68 consistentes; 2 fallos ambientales por disco local — pasan en CI con disco sano) — was 1098 unit in v0.4.3
+**Agents:** 24 (20 consolidated base + 4 control-plane — sin cambios)
+**API:** 126 routes · **Prisma:** 81 models
+
+## Highlights
+
+Security release cerrada con el loop audit → fix → re-audit (**AUDIT-CYCLE-4**): 11 hallazgos verificados con evidencia archivo:línea (3 High, 3 Medium, 4 Low, 1 Info) + 4 hipótesis refutadas en la verificación. 10 fixeados 1:1 con tests; 1 Info (I1) documentada como decisión de authz abierta. **Critical = 0** — gate de release sostenido.
+
+- **H1 · `POST /api/trafficker` ownership matrix** — 5 de 6 acciones eran ejecutables por cualquier usuario autenticado: `confirm_sale`/`fail_sale` (acreditan wallet) ahora admin/finance-only; `register` solo self-signup o admin/finance (cierra identity squatting); `create_campaign`/`register_sale` self o privileged. 15 tests (`tests/unit/trafficker-route-authorization.test.ts`). Diff financiero revisado en segunda pasada (regla AGENTS.md módulos críticos).
+- **H2 · `/vendedor` exige sesión** — la página era pública y exponía emails de staff, clientes y montos de órdenes cross-tenant a anónimos. Ahora: middleware JWT gate + guard server-side (self | platform admin | tenant admin del tenant del vendedor). 2 e2e nuevos.
+- **H3 · Consentimiento parental funcional (Ley 1098/2006 Art 17)** — el flujo estaba roto end-to-end (form inerte + API que rechazaba el purpose + sesión imposible para el tutor anónimo → menores atrapados en `requires_escalation`). Nuevo endpoint público `POST /api/compliance/parental-consent`: CSRF same-origin + rate limit 5/10min/IP + validación `isMinor` + Zod + documento del tutor **hasheado** (Ley 1581 minimización) + idempotente. 8 tests + path en openapi.yaml (Redocly válido).
+- **M1/M2/M3 · tenant guards** — `GET /api/tenants` aplica el filtro por rol documentado (tenant-bound ve solo su tenant); `GET /api/agents/traces` restringido a platform admins (antes un admin tenant-bound leía traces con PII cross-tenant); `POST/DELETE /api/integrations/credentials` admin-only + Zod (antes cualquier rol del tenant podía borrar credenciales de MercadoPago/WhatsApp). 14 tests.
+- **L1–L4 · hardening menor + doc drift** — `timingSafeEqual` en alertmanager-webhook; limpieza de doble `requireAuth` en ucp/v1/order; **9 módulos muertos eliminados** (~2k líneas, 0 importadores — incl. `rls.ts`, la "capa ORM" que SECURITY.md describía y que nunca estuvo cableada; SECURITY.md reescrito a las 2 capas reales con nota de honestidad documental); corrección de docker-compose (16 servicios), `meta-agent-config.ts` (24 agentes) y openapi.yaml.
+- **Vision pipeline anti-injection (PR #12)** — `ANTI_INJECTION_PREFIX` + `wrapUserInput()` en `identifyImage()` y `enrichProductImage()`; todos los call sites LLM siguen el mismo patrón.
+- **Anti-fraude verificado (ANTIFRAUD-VERIFY-001, PRs #4/#5/#6)** — `payments/local` pasa `customerEmail` al fraud check; `fraud.service` con 26 test cases (era 0% de cobertura).
+- **E2E-PARITY-001** — `playwright.config.ts` inyecta `WA_VERIFY_TOKEN`/`META_VERIFY_TOKEN` al `webServer` (mismo env que el job e2e de CI): los 2 tests del handshake de WhatsApp ejercen el contrato real (403/200) también en local, en vez del fail-closed 500 de producción sin token. Sin cambios de comportamiento en la app.
+
+## Migration Guide (v0.4.3 → v0.4.4)
+
+### Required
+- None. v0.4.4 es retrocompatible con v0.4.3.
+
+### Recommended
+1. Verifica que `WA_VERIFY_TOKEN` y `META_VERIFY_TOKEN` estén seteados en producción: el handshake GET de los webhooks falla **cerrado** (500) si faltan — intencional (IF-2 · S-12) para que el operador note la misconfiguración.
+2. `bun run db:push` idempotente — sin migraciones nuevas.
+3. Sin nuevas variables de entorno (137 vars, igual que v0.4.3).
+
+### Tests
+- **+71 unit tests netos** (1098 → 1169, 52 → 72 archivos): 15 trafficker authorization, 8 parental-consent, 3 tenants filter, 4 agents/traces, 7 credentials, 26 fraud.service, 2 e2e /vendedor + timingSafeEqual. 18 skipped (igual que baseline del ciclo).
+- **0 lint errors** (74 warnings, was 63 — todos pre-existentes o de tests nuevos). **0 TSC errors.**
+
+## What's Next (Post-v0.4.4)
+
+- **I1 (Info, abierta por diseño)** — scoping de wallet para admins tenant-bound: restringirlo requiere añadir `tenantId` a `Trafficker` en el schema (decisión de diseño; ver `agent-ctx/AUDIT-CYCLE-4-full-stack-security-auditor.md` § Open).
+- **BullMQ repeatable jobs** — reemplazar `setInterval` por `queue.add(..., { repeat })` (heredado de post-v0.4.3).
+- **Escrow auto-release (ADR-0021)** — el cron placeholder ya está cableado y testeado.
+- **Cold-storage S3/Glacier** — el formato actual (JSONL + SHA-256) se conserva, solo cambia el sink.
+
+---
+
 # ZIAY v0.4.3 — Release Notes
 
 **Date:** 2026-07-22

@@ -23202,7 +23202,7 @@ Stage Summary:
 
 Task ID: AUDIT-CYCLE-4
 Agent: full-stack-security-auditor (audit -> fix -> re-audit loop)
-Task: Full-project re-audit cycle � verify initial-read findings + security
+Task: Full-project re-audit cycle � verify initial-read findings + security
       invariant sweep (tenant guards, secrets, Zod, IDOR); fix 1:1 with tests.
 
 Work Log:
@@ -23216,12 +23216,12 @@ Work Log:
   session; parental consent -> anonymous signed flow with hashed tutor
   document; demo accounts -> hidden in prod builds; dead code -> remove +
   fix SECURITY.md.
-- FIX H1: POST /api/trafficker ownership matrix � confirm_sale/fail_sale
+- FIX H1: POST /api/trafficker ownership matrix � confirm_sale/fail_sale
   (wallet-crediting) now admin/finance-only; register self-email-only or
   privileged (closes identity squatting); create_campaign/register_sale
   self (email match) or privileged. 15 tests
   (tests/unit/trafficker-route-authorization.test.ts).
-- FIX H2: /vendedor requires session � removed from middleware
+- FIX H2: /vendedor requires session � removed from middleware
   PUBLIC_PATTERNS + server-side guard (self | platform admin | tenant admin
   of the seller's tenant). 2 new e2e cases + privacy page comment.
 - FIX H3: parental consent flow (Ley 1098/2006 Art 17) was broken
@@ -23235,9 +23235,9 @@ Work Log:
   path (Redocly valid). 8 tests.
 - FIX M1: GET /api/tenants applies the documented role filter per session
   (tenant-bound users see only their tenant; cache stores the full list,
-  filter runs after � never in the cache key). 3 tests.
+  filter runs after � never in the cache key). 3 tests.
 - FIX M2: GET /api/agents/traces restricted to platform admins
-  (tenantId null) � tenant-bound admins were reading cross-tenant PII
+  (tenantId null) � tenant-bound admins were reading cross-tenant PII
   traces. 4 tests.
 - FIX M3: POST/DELETE /api/integrations/credentials now requireRole
   (admin) + Zod schemas (previously any tenant user could wipe the
@@ -23245,7 +23245,7 @@ Work Log:
 - FIX L1: alertmanager-webhook Bearer compare -> timingSafeEqual.
 - FIX L2: /api/ucp/v1/order single requireAuth + @security doc fixed.
 - FIX L3: removed 9 dead modules (0 importers, ~2k lines): rls.ts (the
-  "ORM layer" SECURITY.md claimed as defense � never wired; live
+  "ORM layer" SECURITY.md claimed as defense � never wired; live
   isolation is app-layer guards + 35 RLS SQL policies), http.ts,
   graceful-shutdown.ts, api-error-handler.ts (root),
   middleware/security-headers.ts, middleware/country-detection.ts,
@@ -23259,11 +23259,11 @@ Work Log:
   authenticated self panel).
 
 Stage Summary:
-- Findings: 11 (3 High, 3 Medium, 4 Low, 1 Info) � all fixed except I1
+- Findings: 11 (3 High, 3 Medium, 4 Low, 1 Info) � all fixed except I1
   (reported, authz design decision). 0 Critical (gate held).
-- 37 new unit tests; full suite 1169 passed | 18 skipped � 0 regressions.
+- 37 new unit tests; full suite 1169 passed | 18 skipped � 0 regressions.
 - lint 0 errors / tsc 0 errors / redocly valid / build standalone OK.
-- E2E 68/70 consistent � 2 remaining failures are ENVIRONMENTAL: /api/health
+- E2E 68/70 consistent � 2 remaining failures are ENVIRONMENTAL: /api/health
   returns 503 because the local machine's disk is at 2.9% free and the
   disk_space check correctly reports error (passes in CI with a healthy
   disk). 1 ECONNRESET flake in dashboard.spec passed on isolated re-run
@@ -23278,3 +23278,72 @@ Stage Summary:
 - Pre-existing uncommitted changes from a previous session (wallet.service,
   credentials.service, capi-auto-fire, whatsapp-cloud, prisma/schema, 2
   tests, 2 pngs, scripts/backfill-credentials.ts) were NOT touched.
+
+===============================================================================
+
+Task ID: RELEASE-V044
+Agent: release-manager (release cut v0.4.4 "Security Closure")
+Task: Cut release v0.4.4 — close CHANGELOG [Unreleased], RELEASE-NOTES,
+      version bump, badges, pre-flight de 6 jobs de CI, commit + tag.
+
+Work Log:
+- Pre-flight completo replicando .github/workflows/ci.yml (6 jobs):
+  1. lint: 0 errores, 74 warnings (was 63 en v0.4.3 — +11 de tests nuevos
+     de AUDIT-CYCLE-4; todos warnings no bloqueantes).
+  2. typecheck: 0 errores (bunx tsc --noEmit; npx tsc resuelve al paquete
+     decoy "tsc" con installs de Bun — conocidos del pre-commit hook).
+  3. unit-tests: 1169 passed | 18 skipped (72 archivos, 24.07s).
+  4. openapi: Redocly válido ("Woohoo! Your API description is valid").
+  5. build: next build OK + post-build standalone OK.
+  6. e2e: 2 corridas (ver FIX E2E-PARITY-001 abajo). Final: 67 passed +
+     1 flaky (governance tabs, pasa en retry) + 2 failed ambientales.
+- DIAGNOSTICO E2E (no se asumió "ambiental" sin evidencia):
+  - /api/webhooks/whatsapp GET devolvía 500 (no 403/200) contra el
+    standalone de producción: WA_VERIFY_TOKEN no está en el .env local →
+    fail-closed INTENCIONAL de la ruta (route.ts:50-58, IF-2 · S-12).
+    CI inyecta WA_VERIFY_TOKEN/META_VERIFY_TOKEN en el job e2e
+    (ci.yml:154-155) — los 2 tests solo pasaban en CI. Era un gap de
+    parity local↔CI, NO un bug de la app.
+  - FIX E2E-PARITY-001: playwright.config.ts webServer.env ahora inyecta
+    WA_VERIFY_TOKEN + META_VERIFY_TOKEN (mismos valores de ci.yml). Sin
+    cambios de comportamiento en la app. Re-corrida E2E: los 2 tests de
+    whatsapp pasan.
+  - /api/health 503 × 2: check disk_space (health/route.ts:241 — umbral
+    <10% libre = error) reporta 2.5% libre (5.92 GB) en el volumen C:.
+    Ambiental REAL: los cachés del repo totalizan ~0.42 GB (.next 415MB,
+    test-results 3MB, playwright-report 5MB) — liberarlos no alcanza para
+    10% de 237.8 GB. Mismo patrón documentado en AUDIT-CYCLE-4. Pasa en CI.
+- Documentación del release (patrón v0.4.3 — commit docs + todos los .md):
+  1. package.json — version 0.4.3 → 0.4.4 (+ package-lock.json líneas 3/9).
+  2. CHANGELOG.md — [Unreleased] → [0.4.4] - 2026-12-01 "Security Closure"
+     con resumen (11 hallazgos, Critical = 0, cifras) + subsección nueva
+     "Fixed — E2E parity local↔CI (RELEASE-V044)".
+  3. RELEASE-NOTES.md — sección v0.4.4 arriba (Highlights H1-H3/M/L,
+     vision anti-injection PR #12, ANTIFRAUD-VERIFY-001 PRs #4/#5/#6,
+     E2E-PARITY-001; Migration Guide retrocompatible; What's Next: I1,
+     BullMQ, escrow ADR-0021, cold-storage S3). Sección v0.4.3 intacta.
+  4. README.md — badge status v0.4.4, badge tests 1169/1169, línea de
+     versión "v0.4.4 Security Closure", párrafo de cifras (81 models,
+     126 API routes, 1169 tests/72 files) + nota AUDIT-CYCLE-4 Critical=0.
+  5. agent-ctx/RELEASE-V044-release-manager.md — este ciclo.
+- Cifras verificadas contra corrida real (no heredadas del worklog):
+  126 route.ts bajo src/app/, 81 modelos en prisma/schema.prisma,
+  72 archivos de test, 1169/18 skipped, 74 lint warnings.
+- SECURITY (fuera del release, reportado al usuario): archivo sin trackear
+  "Token Contents.txt" en la raíz con un PAT de GitHub en texto plano
+  (github_pat_...). Expuesto también en la sesión de chat → rotación
+  requerida en github.com/settings/tokens. NO se incluyó en el commit
+  (staging por lista explícita de archivos). Pendiente: usuario rota el
+  token y elimina el archivo.
+
+Stage Summary:
+- 6/6 jobs de CI replicados localmente: lint 0 errores / tsc 0 errores /
+  1169 unit / openapi válido / build OK / e2e 68/70 consistentes (2
+  ambientales por disco, pasan en CI — mismo criterio que AUDIT-CYCLE-4).
+- Archivos tocados: package.json, package-lock.json, CHANGELOG.md,
+  RELEASE-NOTES.md, README.md, playwright.config.ts, worklog.md,
+  agent-ctx/RELEASE-V044-release-manager.md.
+- Commit + tag v0.4.4 (primer tag git del repo — releases previos iban
+  solo por commit/docs).
+- Open (accepted): I1 (Info) — decisión de authz wallet, fuera de alcance
+  mecánico; 2 fallos E2E ambientales por disco local.

@@ -1,15 +1,15 @@
 # ZIAY · Revenue Operations para Comercio Agéntico
 
-[![Status: v0.4.3](https://img.shields.io/badge/status-v0.4.3-22c55e.svg)](RELEASE-NOTES.md)
+[![Status: v0.4.4](https://img.shields.io/badge/status-v0.4.4-22c55e.svg)](RELEASE-NOTES.md)
 [![Fintech Audit: 8.8/10](https://img.shields.io/badge/fintech%20audit-8.8%2F10-brightgreen.svg)](public/presentaciones/AUDITORIA-FINTECH-V3-FINAL.md)
-[![Tests: 1098/1098 ✓](https://img.shields.io/badge/tests-1098%2F1098%20%E2%9C%93-blue.svg)](CHANGELOG.md)
+[![Tests: 1169/1169 ✓](https://img.shields.io/badge/tests-1169%2F1169%20%E2%9C%93-blue.svg)](CHANGELOG.md)
 [![Agents: 24](https://img.shields.io/badge/agents-24-9333ea.svg)](docs/adr/README.md)
 [![Security: Hardened](https://img.shields.io/badge/security-hardened-success.svg)](public/presentaciones/AUDITORIA-FULL-SECURITY-CODE-TEST.md)
 [![Lint: 0 errors](https://img.shields.io/badge/lint-0%20errors-success.svg)](PRODUCTION-CHECKLIST.md)
 
 Plataforma de comercio agéntico para LATAM. WhatsApp, Messenger, Instagram con atribución de pauta, **24 agentes IA** (20 consolidados + 4 control-plane: governor, qa_reviewer, memory_curator, sentiment) y compliance regulatorio LATAM (DIAN, Ley 1581, Ley 1480, LGPD, LFPDPPP).
 
-**Versión:** v0.4.3 "Production Hardened" · **Next.js:** 16.2.10 · **Tests:** 1098/1098 ✓ · **Agents:** 24 · **ADRs:** 22
+**Versión:** v0.4.4 "Security Closure" · **Next.js:** 16.2.10 · **Tests:** 1169/1169 ✓ · **Agents:** 24 · **ADRs:** 22
 
 ## Quick Start
 
@@ -34,7 +34,7 @@ Open http://localhost:3000/login and use the demo credentials:
 - **Agent:** camila@saramantha.co / demo123
 - **Trafficker:** sebastian@trafficker.co / demo123
 
-> v0.4.3 ships 78+ Prisma models, 114 API routes, **1098 tests** (52 files), 22 ADRs, 5 agentic commerce protocols (AP2/UCP/ACP/MCP/A2A), 7 currencies, 4 locales, 8 payment methods, **24 AI agents** (20 consolidated + 4 control-plane), **10 registered agent tools**, 35 RLS policies, anti-fraud service (velocity/blocklist/OFAC/3DS/CVV-AVS), **alerts with 4 channels (log+Sentry+socket+Slack webhook)**, **circuit breaker dashboard**, **handoff humano** (manual + pipeline-failure escalation), **4 cron jobs auto-started on boot** (DIAN retry, retention cleanup, refund retry, escrow placeholder), **local fonts** (no Google Fonts dependency). 0 lint/tsc errors. Fintech audit: 8.8/10. Full audit: 7 dimensions remediated.
+> v0.4.4 "Security Closure" ships 81 Prisma models, 126 API routes, **1169 tests** (72 files), 22 ADRs, 5 agentic commerce protocols (AP2/UCP/ACP/MCP/A2A), 7 currencies, 4 locales, 8 payment methods, **24 AI agents** (20 consolidated + 4 control-plane), **10 registered agent tools**, 35 RLS policies, anti-fraud service (velocity/blocklist/OFAC/3DS/CVV-AVS), **alerts with 4 channels (log+Sentry+socket+Slack webhook)**, **circuit breaker dashboard**, **handoff humano** (manual + pipeline-failure escalation), **4 cron jobs auto-started on boot** (DIAN retry, retention cleanup, refund retry, escrow placeholder), **local fonts** (no Google Fonts dependency). 0 lint/tsc errors. Fintech audit: 8.8/10. Full audit: 7 dimensions remediated. Latest security cycle: AUDIT-CYCLE-4 (Critical = 0, 10/11 findings fixed).
 
 ## Security & Audit
 

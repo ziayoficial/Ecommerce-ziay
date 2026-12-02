@@ -23410,3 +23410,44 @@ Stage Summary:
 - Open (accepted): db-push.ts + ERD generator Windows-broken (backlog);
   register_account tenantId por query param sin validar (reporte futuro,
   sin dinero en juego); 2 E2E ambientales por disco.
+
+===============================================================================
+
+Task ID: WIN-SHIMS-001
+Agent: devops-platform (toolchain cross-platform Windows)
+Task: Cerrar el backlog de scripts Windows-broken (clase L63) detectado en
+      I1-TRAFFICKER-TENANT-001: db-push/db-seed + generador ERD.
+
+Work Log:
+- ROOT CAUSE (evidencia, no suposición): bun en Windows instala bin entries
+  como <name>.exe + <name>.bunx — SIN shim sin extensión. (1) db-push/
+  db-seed ejecutaban './node_modules/.bin/prisma' (path Unix que cmd.exe no
+  ejecuta). (2) prisma-erd-generator (decodificado del bundle): default
+  a=resolve(join(mmdcPath||"node_modules/.bin","mmdc")); si existsSync
+  falla → execSync("find ../.. -name mmdc") (Unix) → FIND.EXE de Windows
+  con sintaxis incorrecta → crash FATAL de prisma generate completo. Sin
+  bypass por env; el find corre ANTES de su fallback a .mmd.
+- FIX 1: db-push.ts + db-seed.ts → 'bunx prisma' (cross-platform; CI ubuntu
+  sigue igual — bunx resuelve el install local).
+- FIX 2: scripts/fix-windows-bin-shims.mjs (Node puro, patrón post-build
+  .mjs/L63) — ensureWindowsBinShims(): en win32 copia mmdc.exe → mmdc
+  (idempotente). La copia PE sin extensión ejecuta por CreateProcess y por
+  PATHEXT de cmd.exe — cubre probe existsSync Y ejecución del generador.
+- FIX 3: package.json postinstall → self-healing tras cada install (no-op
+  en ubuntu por guard de plataforma; Node puro para no romper npm-sin-bun).
+- VERIFICACIÓN: node fix-windows-bin-shims → created mmdc ✓ · bun run
+  db:generate END-TO-END en Windows (Client + ERD SVG en 10.5s — antes
+  crash) ✓ · bun run db:push end-to-end ✓ · 5 tests nuevos (no-op linux,
+  copia win32, idempotencia, skip sin .exe, target) ✓ · suite 1202
+  passed|15 skipped (75 archivos; 1ª corrida 1 flake clase conocida, 2ª
+  íntegra) · lint 0 errores · tsc 0 errores.
+- docs/erd.svg regenerado — ahora documenta Trafficker.tenantId + relación
+  (actualización legítima del diagrama).
+- Reporte: agent-ctx/WIN-SHIMS-001-devops-platform.md.
+
+Stage Summary:
+- prisma generate + db:push + db:generate funcionan end-to-end en Windows
+  sin workarounds manuales; CI ubuntu sin cambios de comportamiento.
+- Open (accepted): mmdc necesita chromium local (si falta, fallback a
+  erd.mmd — igual que CI); revisar SHIM_TARGETS si bun cambia su esquema
+  de shims.

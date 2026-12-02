@@ -46,7 +46,11 @@ const currentProvider = providerMatch[1]
 if (currentProvider === targetProvider) {
   console.log(`[db-seed] Provider: ${targetProvider} (no swap needed)`)
   try {
-    execSync('./node_modules/.bin/prisma db seed', { stdio: 'inherit', env: process.env })
+    // WIN-SHIMS-001 — `./node_modules/.bin/prisma` is a Unix-style path that
+    // cmd.exe cannot execute (bun on Windows creates `prisma.exe`, no
+    // extensionless shim). `bunx prisma` resolves the local install on every
+    // platform the script can run on (bun is guaranteed — this IS a bun script).
+    execSync('bunx prisma db seed', { stdio: 'inherit', env: process.env })
     console.log('[db-seed] ✅ Done')
   } catch (err) {
     console.error('[db-seed] prisma db seed failed')
@@ -61,7 +65,7 @@ if (currentProvider === targetProvider) {
   console.log(`[db-seed] Created temp schema with provider: ${currentProvider} → ${targetProvider}`)
 
   try {
-    execSync(`./node_modules/.bin/prisma db seed --schema=${TEMP_SCHEMA_PATH}`, {
+    execSync(`bunx prisma db seed --schema=${TEMP_SCHEMA_PATH}`, {
       stdio: 'inherit',
       env: process.env,
     })

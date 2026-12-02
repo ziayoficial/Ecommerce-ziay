@@ -70,7 +70,11 @@ if (currentProvider === targetProvider) {
   // No swap needed — run prisma db push directly against the original schema
   console.log(`[db-push] Provider: ${targetProvider} (no swap needed)`)
   try {
-    execSync('./node_modules/.bin/prisma db push', { stdio: 'inherit', env: process.env })
+    // WIN-SHIMS-001 — `./node_modules/.bin/prisma` is a Unix-style path that
+    // cmd.exe cannot execute (bun on Windows creates `prisma.exe`, no
+    // extensionless shim). `bunx prisma` resolves the local install on every
+    // platform the script can run on (bun is guaranteed — this IS a bun script).
+    execSync('bunx prisma db push', { stdio: 'inherit', env: process.env })
     console.log('[db-push] ✅ Done')
   } catch (err) {
     console.error('[db-push] prisma db push failed')
@@ -90,7 +94,7 @@ if (currentProvider === targetProvider) {
 
   // Run prisma db push against the TEMP schema
   try {
-    execSync(`./node_modules/.bin/prisma db push --schema=${TEMP_SCHEMA_PATH}`, {
+    execSync(`bunx prisma db push --schema=${TEMP_SCHEMA_PATH}`, {
       stdio: 'inherit',
       env: process.env,
     })

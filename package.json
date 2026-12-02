@@ -5,6 +5,7 @@
     "scripts":  {
                     "dev":  "next dev -p 3000 2\u003e\u00261 | tee dev.log",
                     "build":  "next build \u0026\u0026 node scripts/post-build.mjs",
+                    "postinstall":  "node scripts/fix-windows-bin-shims.mjs",
                     "start":  "NODE_ENV=production bun .next/standalone/server.js 2\u003e\u00261 | tee server.log",
                     "lint":  "eslint .",
                     "analyze":  "ANALYZE=true bun run build",

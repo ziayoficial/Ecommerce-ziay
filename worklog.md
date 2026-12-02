@@ -23347,3 +23347,66 @@ Stage Summary:
   solo por commit/docs).
 - Open (accepted): I1 (Info) — decisión de authz wallet, fuera de alcance
   mecánico; 2 fallos E2E ambientales por disco local.
+
+===============================================================================
+
+Task ID: I1-TRAFFICKER-TENANT-001
+Agent: senior-fullstack-developer (cierre de I1 — scoping de wallet/trafficker)
+Task: Cerrar el hallazgo I1 (Info) de AUDIT-CYCLE-4 con la Opción A elegida
+      por el usuario: Trafficker.tenantId + backfill + guard por tenant.
+
+Work Log:
+- EVIDENCIA (no asumida): User.tenantId YA existe (schema ~:177, nullable,
+  plataforma = null) y viaja en la sesión. Puntos de fuga confirmados:
+  wallet/route.ts:122 (lectura explicitId sin tenant), :148 (demo view
+  plataforma-global), trafficker/route.ts:28 y :48 (role-only). Trafficker
+  sin tenantId (solo campañas lo tenían).
+- SCHEMA: Trafficker.tenantId String? + FK + @@index([tenantId]) + reversa
+  Tenant.traffickers. Windows: generador ERD crashea (find Unix — L63) →
+  deshabilitado temporalmente para generate y RESTAURADO; scripts/db-push.ts
+  también Windows-broken (./node_modules/.bin/prisma en execSync) →
+  workaround bunx prisma db push. Ambos reportados como backlog (no fixeados,
+  fuera de alcance).
+- GUARD: nuevo src/lib/authorization.ts con isPrivilegedForTenant(session,
+  targetTenantId) — módulo plano SIN mocks en tests (el predicado real se
+  ejercita vía handlers). Regla: plataforma (null) = todo; tenant-bound =
+  su tenant; targets sin tenantId = fail-closed; self (email) siempre pasa.
+- ROUTES: trafficker — authorizeTraffickerAccess(targetTenantId) en
+  GET/register/create_campaign/register_sale/withdraw; confirm_sale/
+  fail_sale con tenant gate tras el fetch del sale (role gate primero —
+  sin oracle de existencia); create_campaign valida integridad
+  trafficker.tenantId vs campaign tenantId (400). wallet — resolveTrafficker
+  gateado por t.tenantId + demo view por tenant
+  (getFirstTrafficker(session.tenantId)); todas las acciones POST quedan
+  cubiertas transitoriamente vía el resolver.
+- SERVICE: getFirstTrafficker(tenantId?) + createTrafficker({tenantId?}) —
+  retrocompatibles, un único caller de producción cada uno.
+- BACKFILL: scripts/backfill-trafficker-tenant.ts (idempotente, deriva de
+  campañas; multi-tenant → más reciente con warn; sin campañas → null
+  fail-closed). Corrido: 0 filas en dev.
+- LINT CONFIG: playwright-report/** + test-results/** añadidos a ignores de
+  eslint (un trace asset minificado rompía lint local post-E2E; CI nunca lo
+  ve por checkout limpio).
+- SEGUNDA PASADA DEL DIFF FINANCIERO (regla módulos críticos): guards antes
+  de side-effects ✓; sin oracle nuevo para no-privilegiados ✓; firmas/
+  shapes sin cambios (trafficker.tenantId no se expone en responses) ✓;
+  sin camino residual de dinero cross-tenant ✓; isSelf bypass documentado
+  (diseño ROLES pre-existente, register_sale no mueve dinero).
+- VERIFICACIÓN (6/6 jobs con código actual): lint 0 errores/76 warnings ·
+  tsc 0 errores · unit 1197 passed|15 skipped (74 archivos; +28 nuevos,
+  0 regresiones) · redocly válido · build OK · e2e 65 passed + 3 flaky
+  recuperados + 2 ambientales (disk <10% — baseline RELEASE-V044).
+  Flakiness E2E clase conocida (signIn timeout, snapshot vacío, workers
+  paralelos): governance falló duro una corrida y pasó 2/2 aislada.
+- Tests nuevos: trafficker-tenant-scoping.test.ts (18) +
+  wallet-tenant-scoping.test.ts (9) + ajuste de contrato en
+  trafficker.service.test.ts (payload create incluye tenantId: null).
+- Reporte: agent-ctx/I1-TRAFFICKER-TENANT-001-full-stack-developer.md.
+
+Stage Summary:
+- I1 CERRADA: un admin tenant-bound ya no puede leer ni operar wallets de
+  traffickers fuera de su tenant; plataforma (finance/admin sin tenantId)
+  sin cambio de comportamiento; legacy fail-closed.
+- Open (accepted): db-push.ts + ERD generator Windows-broken (backlog);
+  register_account tenantId por query param sin validar (reporte futuro,
+  sin dinero en juego); 2 E2E ambientales por disco.

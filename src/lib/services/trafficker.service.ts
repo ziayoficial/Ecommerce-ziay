@@ -58,10 +58,18 @@ export const traffickerService = {
   /**
    * First trafficker in the table — used as the demo view for admin/finance
    * operators that aren't traffickers themselves.
+   *
+   * I1-TRAFFICKER-TENANT-001 — accepts an optional `tenantId` so a
+   * tenant-bound admin's demo view resolves a trafficker of THEIR tenant
+   * instead of the platform-wide first row. Platform operators pass
+   * `undefined` (unchanged behavior).
    */
-  async getFirstTrafficker() {
+  async getFirstTrafficker(tenantId?: string) {
     try {
-      return await db.trafficker.findFirst({ orderBy: { createdAt: 'asc' } })
+      return await db.trafficker.findFirst({
+        where: tenantId ? { tenantId } : undefined,
+        orderBy: { createdAt: 'asc' },
+      })
     } catch (err) {
       captureError(err as Error, {
         service: 'trafficker',
@@ -75,11 +83,16 @@ export const traffickerService = {
    * Create a new trafficker (registration). Returns the row OR throws a
    * string error when the email is already in use — the route maps that to
    * a 409 response.
+   *
+   * I1-TRAFFICKER-TENANT-001 — `tenantId` is optional: traffickers created
+   * by a tenant-bound admin are stamped with that tenant (platform-level
+   * self-signup stays null). Route decides the value.
    */
   async createTrafficker(input: {
     email: string
     name: string
     phone?: string | null
+    tenantId?: string | null
   }) {
     try {
       const trafficker = await db.trafficker.create({
@@ -87,6 +100,7 @@ export const traffickerService = {
           email: String(input.email),
           name: String(input.name),
           phone: input.phone ?? null,
+          tenantId: input.tenantId ?? null,
           walletBalance: 0,
           status: 'active',
         },

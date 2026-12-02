@@ -144,6 +144,9 @@ describe('traffickerService.createTrafficker', () => {
         email: 'a@b.co',
         name: 'Alice',
         phone: '3001112222',
+        // I1-TRAFFICKER-TENANT-001 — nullable tenant stamp (platform-level
+        // self-signup stays null; the route passes tenant-bound callers').
+        tenantId: null,
         walletBalance: 0,
         status: 'active',
       },

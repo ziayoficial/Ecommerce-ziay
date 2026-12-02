@@ -149,6 +149,7 @@ model Tenant {
   traffickerCampaigns    TraffickerCampaign[]
   traffickerSales        TraffickerSale[]
   traffickerCompensations TraffickerCompensation[]
+  traffickers            Trafficker[]      // I1-TRAFFICKER-TENANT-001 — nullable on Trafficker
   marketplaceListings    MarketplaceListing[]
   leadShareConfig        LeadShareConfig? // 1:1 — tenantId is @unique on LeadShareConfig
   leadReferralsFrom      LeadReferral[]  @relation("LeadReferralFrom")
@@ -1319,6 +1320,13 @@ model Trafficker {
   email         String   @unique
   name          String
   phone         String?
+  // I1-TRAFFICKER-TENANT-001 — nullable tenant scoping: traffickers
+  // registered by a tenant-bound admin are stamped with that tenant;
+  // platform-level traffickers (self-signup) stay null. Used by
+  // `isPrivilegedForTenant` to stop tenant-bound admins from operating
+  // wallets of traffickers outside their tenant. Backfill derives the
+  // value from TraffickerCampaign.tenantId (scripts/backfill-trafficker-tenant.ts).
+  tenantId      String?
   walletBalance Float   @default(0)
   status        String   @default("active") // active | suspended | kyc_pending
   createdAt     DateTime @default(now())
@@ -1326,8 +1334,10 @@ model Trafficker {
   campaigns     TraffickerCampaign[]
   transactions  TraffickerTransaction[]
   compensations TraffickerCompensation[]
+  tenant        Tenant?          @relation(fields: [tenantId], references: [id])
 
   @@index([email])
+  @@index([tenantId])
 }
 
 model TraffickerCampaign {

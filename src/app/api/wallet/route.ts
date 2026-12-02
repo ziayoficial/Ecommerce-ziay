@@ -14,7 +14,12 @@
 //
 // Auth: requireAuth() on every entry. For trafficker-scoped routes, the caller
 // must either be the trafficker themselves (matched by email) or an admin/finance
-// operator with no tenantId (platform-level).
+// operator — I1-TRAFFICKER-TENANT-001: privileged operators are tenant-scoped
+// via `isPrivilegedForTenant` (platform-level operators have no tenantId and
+// span tenants; tenant-bound operators are restricted to their own tenant,
+// fail-closed on legacy traffickers without tenantId). Every wallet action
+// (GET dashboard, process_withdrawal, record_transaction, request_withdrawal)
+// flows through `resolveTrafficker`, so the tenant gate covers them all.
 //
 // SPRINT8-SERVICES-REST-001 — migrated every Trafficker / WalletTransaction /
 // WalletAccount / WithdrawalRequest / TwoFactorConfig read+write to
@@ -25,6 +30,7 @@ import crypto from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/auth-helpers'
+import { isPrivilegedForTenant } from '@/lib/authorization'
 import { generateTOTPSecret, verifyTOTP, hashBackupCodes } from '@/lib/totp'
 import { rateLimit } from '@/lib/middleware/rate-limit'
 import { captureError } from '@/lib/capture-error'
@@ -117,9 +123,13 @@ async function resolveTrafficker(req: NextRequest) {
         trafficker: null,
       }
     }
-    // Self or platform admin/finance — allow. Otherwise forbid.
+    // Self or privileged admin/finance — allow. Otherwise forbid.
+    // I1-TRAFFICKER-TENANT-001 — privileged callers are tenant-scoped:
+    // platform-level operators (no tenantId) span tenants; tenant-bound
+    // operators can only read their own tenant's traffickers (fail-closed
+    // on legacy rows without tenantId).
     const isSelf = email && t.email.toLowerCase() === email.toLowerCase()
-    const isPrivileged = role === 'admin' || role === 'finance'
+    const isPrivileged = isPrivilegedForTenant(session, t.tenantId)
     if (!isSelf && !isPrivileged) {
       return {
         session,
@@ -145,8 +155,12 @@ async function resolveTrafficker(req: NextRequest) {
 
   // 3) Logged-in user is NOT a trafficker (e.g. admin/agent/finance).
   //    For admins/finance, show the first trafficker as a demo view.
+  //    I1-TRAFFICKER-TENANT-001 — tenant-bound operators get the first
+  //    trafficker of THEIR tenant (platform operators: platform-wide).
   if (role === 'admin' || role === 'finance') {
-    const demoTrafficker = await traffickerService.getFirstTrafficker()
+    const demoTrafficker = await traffickerService.getFirstTrafficker(
+      session?.user?.tenantId ?? undefined,
+    )
     if (demoTrafficker) {
       return { session, error: null, trafficker: demoTrafficker }
     }

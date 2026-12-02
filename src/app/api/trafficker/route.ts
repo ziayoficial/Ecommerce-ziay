@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/auth-helpers'
+import { isPrivilegedForTenant } from '@/lib/authorization'
 import { verifyTOTP } from '@/lib/totp'
 import { rateLimit } from '@/lib/middleware/rate-limit'
 import { getLogger } from '@/lib/logger'
@@ -12,20 +13,23 @@ const log = getLogger('api/trafficker')
 
 /**
  * Verify that the caller may operate on this trafficker's data.
- * Allowed: the trafficker themselves (email match) OR a platform
- * admin/finance operator. Returns a NextResponse error to `return` when
- * forbidden, or `null` when access is granted.
+ * Allowed: the trafficker themselves (email match) OR a privileged
+ * operator scoped by tenant (`isPrivilegedForTenant`): platform-level
+ * admin/finance (no tenantId) operate across tenants; a tenant-bound
+ * admin/finance only on `targetTenantId` (fail-closed on null targets).
+ * Returns a NextResponse error to `return` when forbidden, or `null`
+ * when access is granted.
  */
 function authorizeTraffickerAccess(
   session: Session | null,
   traffickerEmail: string,
+  targetTenantId: string | null | undefined,
 ): NextResponse | null {
   const callerEmail = session?.user?.email
-  const callerRole = session?.user?.role
   const isSelf =
     !!callerEmail &&
     traffickerEmail.toLowerCase() === callerEmail.toLowerCase()
-  const isPrivileged = callerRole === 'admin' || callerRole === 'finance'
+  const isPrivileged = isPrivilegedForTenant(session, targetTenantId)
   if (!isSelf && !isPrivileged) {
     return NextResponse.json(
       { error: 'Forbidden: not your profile' },
@@ -42,6 +46,9 @@ function authorizeTraffickerAccess(
  * trafficker register a fake sale and credit their own wallet — the caller
  * must be an admin/finance operator (tenant admins included; they verify the
  * sale actually happened on their tenant).
+ * I1-TRAFFICKER-TENANT-001 — this is the ROLE gate only; the tenant gate
+ * (`isPrivilegedForTenant` against the sale's campaign tenantId) runs in
+ * the action handlers after the sale is fetched.
  */
 function requirePrivileged(session: Session | null): NextResponse | null {
   const callerRole = session?.user?.role
@@ -148,8 +155,9 @@ export const GET = withErrorHandling(async (req: NextRequest) => {
 
   // FIX-SECURITY-AUTH-001 (#13) — ownership check. Any authed user used to
   // be able to read any trafficker's wallet balance / campaigns / sales.
-  // Now restricted to self (email match) or admin/finance.
-  const forbidden = authorizeTraffickerAccess(session, trafficker.email)
+  // Now restricted to self (email match) or admin/finance — I1-TRAFFICKER-
+  // TENANT-001: privileged callers are additionally tenant-scoped.
+  const forbidden = authorizeTraffickerAccess(session, trafficker.email, trafficker.tenantId)
   if (forbidden) return forbidden
 
   // Aggregate sales stats
@@ -276,7 +284,12 @@ async function registerTrafficker(
   // admin/finance may register a trafficker. Previously ANY authed user
   // could register a trafficker with an arbitrary email (identity
   // squatting that later enabled `isSelf` in other flows).
-  const forbidden = authorizeTraffickerAccess(session, email)
+  // I1-TRAFFICKER-TENANT-001 — the target tenant is the caller's own
+  // tenant (tenant-bound admins create profiles for their tenant;
+  // platform operators and self-signup stay null) and the created row
+  // is stamped with it.
+  const targetTenantId = session?.user?.tenantId ?? null
+  const forbidden = authorizeTraffickerAccess(session, email, targetTenantId)
   if (forbidden) return forbidden
 
   // Pre-check for duplicate email — service create would throw, but a
@@ -292,6 +305,7 @@ async function registerTrafficker(
     email,
     name,
     phone: phone ?? null,
+    tenantId: targetTenantId,
   })
   return NextResponse.json({ trafficker })
 }
@@ -313,8 +327,18 @@ async function createCampaign(
   // AUDIT-CYCLE-4-H1 — ownership check: only the trafficker themselves
   // or admin/finance may create campaigns (previously any authed user
   // could create campaigns for any trafficker on any tenant).
-  const forbidden = authorizeTraffickerAccess(session, trafficker.email)
+  // I1-TRAFFICKER-TENANT-001 — the campaign's `tenantId` is the target
+  // tenant: tenant-bound admins can only create on their own tenant, and
+  // a stamped trafficker cannot be attached to a different tenant's
+  // campaign (data integrity, enforced for every caller).
+  const forbidden = authorizeTraffickerAccess(session, trafficker.email, tenantId)
   if (forbidden) return forbidden
+  if (trafficker.tenantId && trafficker.tenantId !== tenantId) {
+    return NextResponse.json(
+      { error: 'Trafficker belongs to a different tenant than the campaign' },
+      { status: 400 },
+    )
+  }
 
   const campaign = await traffickerService.createCampaign({
     traffickerId,
@@ -336,6 +360,8 @@ async function registerSale(
 
   // AUDIT-CYCLE-4-H1 — ownership check before touching the ledger: only
   // the trafficker themselves or admin/finance may register sales.
+  // I1-TRAFFICKER-TENANT-001 — the sale is registered on `tenantId`
+  // (body): privileged callers are scoped to their own tenant.
   const trafficker = await traffickerService.getTraffickerById(traffickerId)
   if (!trafficker) {
     return NextResponse.json(
@@ -343,7 +369,7 @@ async function registerSale(
       { status: 404 },
     )
   }
-  const forbidden = authorizeTraffickerAccess(session, trafficker.email)
+  const forbidden = authorizeTraffickerAccess(session, trafficker.email, tenantId)
   if (forbidden) return forbidden
 
   // Verify campaign belongs to this trafficker
@@ -374,14 +400,23 @@ async function confirmSale(
   // AUDIT-CYCLE-4-H1 — privileged-only: confirming a sale CREDITS the
   // trafficker's wallet, so self-service is forbidden (previously any
   // authed user — including the trafficker themselves — could credit
-  // wallets at will). Tenant admins pass (role 'admin') because they
-  // verify the sale happened on their tenant.
+  // wallets at will). Tenant admins pass the ROLE gate (role 'admin')
+  // because they verify the sale happened on their tenant.
+  // I1-TRAFFICKER-TENANT-001 — the TENANT gate runs after the sale is
+  // fetched: the sale's campaign tenantId must match a tenant-bound
+  // operator's tenant (platform operators pass; fail-closed on null).
   const forbidden = requirePrivileged(session)
   if (forbidden) return forbidden
 
   const sale = await traffickerService.getSaleWithCampaign(saleId)
   if (!sale) {
     return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
+  }
+  if (!isPrivilegedForTenant(session, sale.campaign?.tenantId)) {
+    return NextResponse.json(
+      { error: 'Forbidden: sale outside your tenant' },
+      { status: 403 },
+    )
   }
   if (sale.status !== 'pending') {
     return NextResponse.json(
@@ -406,6 +441,8 @@ async function failSale(
 
   // AUDIT-CYCLE-4-H1 — privileged-only (same rationale as confirm_sale:
   // failing a sale CREDITS a compensation to the wallet).
+  // I1-TRAFFICKER-TENANT-001 — tenant gate after the sale fetch (same
+  // pattern as confirm_sale).
   const forbidden = requirePrivileged(session)
   if (forbidden) return forbidden
 
@@ -416,6 +453,12 @@ async function failSale(
   const sale = await traffickerService.getSaleWithCampaign(saleId)
   if (!sale) {
     return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
+  }
+  if (!isPrivilegedForTenant(session, sale.campaign?.tenantId)) {
+    return NextResponse.json(
+      { error: 'Forbidden: sale outside your tenant' },
+      { status: 403 },
+    )
   }
   if (sale.status === 'confirmed' || sale.status === 'compensated') {
     return NextResponse.json(
@@ -445,8 +488,9 @@ async function withdraw(body: z.infer<typeof WithdrawSchema>, session: Session |
   // FIX-SECURITY-AUTH-001 (#13) — ownership check. The withdraw action is
   // financial: any authed user used to be able to withdraw on any trafficker's
   // behalf by passing an arbitrary non-empty `totpCode`. Now restricted to
-  // self (email match) or admin/finance.
-  const forbidden = authorizeTraffickerAccess(session, trafficker.email)
+  // self (email match) or admin/finance — I1-TRAFFICKER-TENANT-001:
+  // privileged callers are tenant-scoped to the trafficker's tenant.
+  const forbidden = authorizeTraffickerAccess(session, trafficker.email, trafficker.tenantId)
   if (forbidden) return forbidden
 
   const amt = Number(amount)

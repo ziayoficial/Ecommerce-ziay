@@ -52,7 +52,10 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-useless-escape": "off",
   },
 }, {
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills"]
+  // Generated artifacts — gitignored (TESTS-CICD-001), so CI never lints
+  // them, but a local `bun run lint` after an E2E run would otherwise hit
+  // minified trace assets (e.g. playwright-report/trace/assets/*.js).
+  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills", "playwright-report/**", "test-results/**"]
 }];
 
 export default eslintConfig;
